@@ -1,5 +1,4 @@
 /*
- * Copyright 2012 ClamShell-Cli.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,56 +28,78 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import lombok.Data;
-import me.asu.tui.framework.api.CliCommand;
-import me.asu.tui.framework.api.CliConfigurator;
-import me.asu.tui.framework.api.CliConsole;
-import me.asu.tui.framework.api.CliContext;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
+import me.asu.tui.CliArguments;
+import me.asu.tui.CliCmdLineOption;
+import me.asu.tui.api.*;
 
 /**
  * 中文排序
  *
  * @author vvivien
  */
-public class ChineseSortCmd implements CliCommand
-{
+public class ChineseSortCmd extends CliCommand {
 
-    private static final String TYPE_PHRASE      = "p";
-    private static final String TYPE_SIMPLIFIED  = "s";
+    private static final String TYPE_PHRASE = "p";
+    private static final String TYPE_SIMPLIFIED = "s";
     private static final String TYPE_TRADITIONAL = "t";
 
-    private static final String     NAMESPACE  = "asu";
-    private static final String     CMD_NAME   = "cn-sort";
-    private static final Descriptor DESCRIPTOR = new InnerDescriptor();
+    private static final String NAMESPACE = "asu";
+    private static final String CMD_NAME = "cn-sort";
 
-    @Override
-    public Descriptor getDescriptor()
-    {
-        return DESCRIPTOR;
+    public ChineseSortCmd() {
+
+        CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("c").hasArg(true).description("按照 n 行匹配，默认值是 0。")
+                .build();
+        CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("d").hasArg(true).description("行分隔符号。").build();
+        CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。")
+                .build();
+        CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。")
+                .build();
+        CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("o").longName("output").hasArg(true)
+                .description("比对结果输出文件。").build();
+        CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("type").hasArg(true)
+                .description("排序类型, 默认是简体字字频。\n" + "\tp: 简体词组词频\n" + "\ts: 简体字字频\n" + "\tt: 繁体字字频").build();
+        CliCmdLineOption opt7 = CliCmdLineOption.builder().shortName("p").description("等同 -type p。").build();
+        CliCmdLineOption opt8 = CliCmdLineOption.builder().shortName("s").description("等同 -type s。").build();
+        CliCmdLineOption opt9 = CliCmdLineOption.builder().shortName("t").description("等同 -type t。").build();
+
+        parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6, opt7, opt8, opt9);
     }
 
     @Override
-    public Object execute(CliContext ctx,  String[] args)
-    {
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return CMD_NAME;
+    }
+
+    @Override
+    public String getDescription() {
+        return "中文字频排序";
+    }
+
+    @Override
+    public Object execute(CliContext ctx, String[] args) {
         CliConsole c = ctx.getCliConsole();
 
         CliArguments arguments = null;
         try {
-            arguments = DESCRIPTOR.parse(args);
+            arguments = parse(args);
         } catch (Exception e) {
-            DESCRIPTOR.printUsage(c);
+            printUsage(c);
             return null;
         }
         if (arguments.hasParam("h") || !arguments.hasRemain()) {
-            DESCRIPTOR.printUsage(c);
+            printUsage(c);
             return null;
         }
 
         ChineseSearcher chineseSearcher = getChineseSearcher(arguments);
         Path outputPath = getOutputPath(arguments);
-        Path inputPath = Paths.get(arguments.getRemain().get(0));
+        Path inputPath = Paths.get(arguments.getPositionals().get(0));
         String delimiter = arguments.getParam("d");
         Charset encoding = getEncoding(arguments);
         int column = getColumn(arguments);
@@ -91,8 +112,7 @@ public class ChineseSortCmd implements CliCommand
         c.printf("%n");
         c.flush();
 
-        PriorityQueue<Word> words = new PriorityQueue<Word>(
-                Comparator.comparingInt(Word::getScore));
+        PriorityQueue<Word> words = new PriorityQueue<Word>(Comparator.comparingInt(Word::getScore));
         AtomicInteger count = new AtomicInteger();
         try (Stream<String> lines = Files.lines(inputPath, encoding);) {
             lines.forEach(line -> {
@@ -122,8 +142,7 @@ public class ChineseSortCmd implements CliCommand
         return null;
     }
 
-    private void write(BufferedWriter bufferedWriter, Word w)
-    {
+    private void write(BufferedWriter bufferedWriter, Word w) {
         try {
             bufferedWriter.write(w.getLine());
             bufferedWriter.write(System.getProperty("line.separator"));
@@ -132,8 +151,7 @@ public class ChineseSortCmd implements CliCommand
         }
     }
 
-    private int getColumn(CliArguments arguments)
-    {
+    private int getColumn(CliArguments arguments) {
         int column = 0;
         if (arguments.hasParam("-c")) {
             try {
@@ -145,8 +163,7 @@ public class ChineseSortCmd implements CliCommand
         return column;
     }
 
-    private Charset getEncoding(CliArguments arguments)
-    {
+    private Charset getEncoding(CliArguments arguments) {
         Charset encoding = StandardCharsets.UTF_8;
         if (arguments.hasParam("e")) {
             encoding = Charset.forName(arguments.getParam("e"));
@@ -154,13 +171,12 @@ public class ChineseSortCmd implements CliCommand
         return encoding;
     }
 
-    private Path getOutputPath(CliArguments arguments)
-    {
+    private Path getOutputPath(CliArguments arguments) {
         String output;
         if (arguments.hasParam("o")) {
             output = arguments.getParam("o");
         } else {
-            output = arguments.getRemain().get(0) + ".out";
+            output = arguments.getPositionals().get(0) + ".out";
         }
         Path outPath = Paths.get(output).toAbsolutePath();
         if (!Files.exists(outPath.getParent())) {
@@ -173,8 +189,7 @@ public class ChineseSortCmd implements CliCommand
         return outPath;
     }
 
-    private ChineseSearcher getChineseSearcher(CliArguments arguments)
-    {
+    private ChineseSearcher getChineseSearcher(CliArguments arguments) {
         ChineseSearcher chineseSearcher;
         String type = null;
         if (arguments.hasParam("p")) {
@@ -189,90 +204,25 @@ public class ChineseSortCmd implements CliCommand
         }
 
         switch (type) {
-        case TYPE_PHRASE:
-            chineseSearcher = Orders.getPhrasesSearcher();
-            break;
-        case TYPE_TRADITIONAL:
-            chineseSearcher = Orders.getTraditionChineseSearcher();
-            break;
-        case TYPE_SIMPLIFIED:
-        default:
-            chineseSearcher = Orders.getSimplifiedChineseSearcher();
-            break;
+            case TYPE_PHRASE:
+                chineseSearcher = Orders.getPhrasesSearcher();
+                break;
+            case TYPE_TRADITIONAL:
+                chineseSearcher = Orders.getTraditionChineseSearcher();
+                break;
+            case TYPE_SIMPLIFIED:
+            default:
+                chineseSearcher = Orders.getSimplifiedChineseSearcher();
+                break;
         }
         return chineseSearcher;
     }
 
-
-
-
-
-    @Override
-    public void plug(CliContext plug)
-    {
-        //descriptor = new DescriptorImpl();
-
-    }
-
-    @Override
-    public void unplug(CliContext plug)
-    {
-        // nothing to do
-    }
-
     @Data
-    private class Word
-    {
+    private class Word {
 
         String line;
-        int    score;
-    }
-
-    static class InnerDescriptor implements CliCommand.Descriptor
-    {
-        CliCmdLineParser parser = new CliCmdLineParser();
-
-        InnerDescriptor()
-        {
-
-            CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("c").hasArg(true).description("按照 n 行匹配，默认值是 0。").build();
-            CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("d").hasArg(true).description("行分隔符号。").build();
-            CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。").build();
-            CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。").build();
-            CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("o").longName("output").hasArg(true).description("比对结果输出文件。").build();
-            CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("type").hasArg(true).description("排序类型, 默认是简体字字频。\n" + "\tp: 简体词组词频\n" + "\ts: 简体字字频\n" + "\tt: 繁体字字频").build();
-            CliCmdLineOption opt7 = CliCmdLineOption.builder().shortName("p").description("等同 -type p。").build();
-            CliCmdLineOption opt8 = CliCmdLineOption.builder().shortName("s").description("等同 -type s。").build();
-            CliCmdLineOption opt9 = CliCmdLineOption.builder().shortName("t").description("等同 -type t。").build();
-
-            parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6, opt7, opt8, opt9);
-        }
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
-
-        @Override
-        public String getNamespace()
-        {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName()
-        {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription()
-        {
-            return "中文字频排序";
-        }
-
-
-
+        int score;
     }
 
 }

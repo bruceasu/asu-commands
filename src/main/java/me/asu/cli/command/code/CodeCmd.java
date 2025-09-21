@@ -1,5 +1,4 @@
 /*
- * Copyright 2012 ClamShell-Cli.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,24 +25,56 @@ import java.util.*;
 import java.util.stream.Stream;
 import lombok.Data;
 import me.asu.cli.command.util.ResourcesFiles;
-import me.asu.tui.framework.api.*;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
-import me.asu.util.Strings;
+import me.asu.cli.command.util.StringUtils;
+import me.asu.tui.api.*;
+import me.asu.tui.*;
 
 /**
  * 对词汇进行编码
  */
-public class CodeCmd implements CliCommand {
+public class CodeCmd extends CliCommand {
 
     private static final String NAMESPACE = "asu";
-    private static final String     CMD_NAME   = "code";
-    private static final Descriptor DESCRIPTOR = new InnerDescriptor();
+    private static final String CMD_NAME = "code";
+
+    public CodeCmd() {
+
+        CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("b").hasArg(true)
+                .description("单字编码文件，格式为：单字<TAB>编码。").build();
+        CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("be").hasArg(true).description("单字编码文件字符编码。")
+                .build();
+        CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。")
+                .build();
+        CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。")
+                .build();
+        CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("he").description("使用内置的小鹤双拼编码文件").build();
+        CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("py").description("使用内置的汉语全拼编码文件").build();
+        CliCmdLineOption opt7 = CliCmdLineOption.builder().shortName("sc").description("使用速成编码文件").build();
+        CliCmdLineOption opt8 = CliCmdLineOption.builder().shortName("wb").description("使用五笔编码文件").build();
+        CliCmdLineOption opt9 = CliCmdLineOption.builder().shortName("cj").description("使用仓颉编码文件").build();
+
+        parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6, opt7, opt8, opt9);
+
+    }
 
     @Override
-    public Descriptor getDescriptor() {
-        return DESCRIPTOR;
+    public CliCmdLineParser getCliCmdLineParser() {
+        return parser;
+    }
+
+    @Override
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return CMD_NAME;
+    }
+
+    @Override
+    public String getDescription() {
+        return "对词汇进行编码";
     }
 
     @Override
@@ -62,10 +93,9 @@ public class CodeCmd implements CliCommand {
 
     private void processInput(CodeContext codeCtx) {
         try (Stream<String> lines = Files.lines(codeCtx.getInputPath(), codeCtx.getEncoding());
-             BufferedWriter bufferedWriter = Files.newBufferedWriter(codeCtx.getOutputPath())
-        ) {
+                BufferedWriter bufferedWriter = Files.newBufferedWriter(codeCtx.getOutputPath())) {
             lines.forEach(line -> {
-                if(Strings.isBlank(line) || line.charAt(0) == '#') {
+                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
                     return;
                 }
                 codeCtx.setPhrase(line);
@@ -78,9 +108,9 @@ public class CodeCmd implements CliCommand {
         }
     }
 
-
     /**
      * 递归处理
+     * 
      * @param keys
      * @param words
      * @param start
@@ -88,15 +118,14 @@ public class CodeCmd implements CliCommand {
      * @param bufferedWriter
      */
     private void g(List<String> keys, List<String> words, int start,
-                   CodeContext codeContext, BufferedWriter bufferedWriter) {
+            CodeContext codeContext, BufferedWriter bufferedWriter) {
         if (start == codeContext.getPhrase().length()) {
             write(bufferedWriter, keys, words);
             return;
         }
 
-        for(int i = start;
-                i <  Math.min(codeContext.getPhrase().length(), start + codeContext.getMaxWordLength());
-                i++) {
+        for (int i = start; i < Math.min(codeContext.getPhrase().length(),
+                start + codeContext.getMaxWordLength()); i++) {
             String w = codeContext.getPhrase().substring(start, i + 1);
             if (codeContext.getWordMap().containsKey(w)) {
                 for (String k : codeContext.getWordMap().get(w)) {
@@ -112,8 +141,7 @@ public class CodeCmd implements CliCommand {
 
     }
 
-
-    private void write(BufferedWriter bufferedWriter,List<String> keys, List<String> words) {
+    private void write(BufferedWriter bufferedWriter, List<String> keys, List<String> words) {
         try {
             String text = String.format("%s\t%s%n", join(words, ""), join(keys, " "));
             bufferedWriter.write(text);
@@ -133,18 +161,6 @@ public class CodeCmd implements CliCommand {
         return b.toString();
     }
 
-
-    @Override
-    public void plug(CliContext plug) {
-        //descriptor = new DescriptorImpl();
-
-    }
-
-    @Override
-    public void unplug(CliContext plug) {
-        // nothing to do
-    }
-
     @Data
     private class CodeContext {
         final Map<String, List<String>> wordMap = new HashMap<>();
@@ -157,10 +173,10 @@ public class CodeCmd implements CliCommand {
         public CodeContext setWordMap(Map<String, List<String>> map) {
             wordMap.clear();
             maxWordLength = 0;
-            if (map != null){
+            if (map != null) {
                 wordMap.putAll(map);
             }
-            for(List<String> l : map.values()) {
+            for (List<String> l : map.values()) {
                 if (l.size() > maxWordLength) {
                     maxWordLength = l.size();
                 }
@@ -168,52 +184,11 @@ public class CodeCmd implements CliCommand {
 
             return this;
         }
+
         public CodeContext setPhrase(String p) {
             this.phrase = p;
 
             return this;
-        }
-    }
-
-    static class InnerDescriptor implements Descriptor {
-        CliCmdLineParser parser = new CliCmdLineParser();
-
-        public InnerDescriptor()
-        {
-
-            CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("b").hasArg(true).description("单字编码文件，格式为：单字<TAB>编码。").build();
-            CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("be").hasArg(true).description("单字编码文件字符编码。").build();
-            CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。").build();
-            CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。").build();
-            CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("he").description("使用内置的小鹤双拼编码文件").build();
-            CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("py").description("使用内置的汉语全拼编码文件").build();
-            CliCmdLineOption opt7 = CliCmdLineOption.builder().shortName("sc").description("使用速成编码文件").build();
-            CliCmdLineOption opt8 = CliCmdLineOption.builder().shortName("wb").description("使用五笔编码文件").build();
-            CliCmdLineOption opt9 = CliCmdLineOption.builder().shortName("cj").description("使用仓颉编码文件").build();
-
-            parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6, opt7, opt8, opt9);
-
-        }
-
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
-
-        @Override
-        public String getNamespace() {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName() {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription() {
-            return "对词汇进行编码";
         }
     }
 
@@ -222,38 +197,35 @@ public class CodeCmd implements CliCommand {
         private boolean error;
         private final String[] args;
         private final CliConsole c;
-        private final CodeContext  codeCtx;
+        private final CodeContext codeCtx;
 
         public ArgumentsParser(String[] args, CliConsole c, CodeContext codeCtx) {
             this.args = args;
             this.c = c;
-            this.codeCtx =codeCtx;
+            this.codeCtx = codeCtx;
         }
 
         boolean isError() {
             return error;
         }
 
-
-
         public CodeContext getCodeCtx() {
             return codeCtx;
         }
 
-
         public ArgumentsParser invoke() {
             CliArguments arguments = null;
             try {
-                arguments = DESCRIPTOR.parse(args);
+                arguments = parse(args);
             } catch (Exception e) {
-                DESCRIPTOR.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
             if (arguments.hasParam("h")
                     || !hasMappingFile(arguments)
                     || !hasInputFile(arguments)) {
-                DESCRIPTOR.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
@@ -286,7 +258,7 @@ public class CodeCmd implements CliCommand {
                 mapping = ResourcesFiles.loadAsMapList("sc.txt");
                 c.printf("编码文件： 使用内置速成%n");
             } else {
-                DESCRIPTOR.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
@@ -304,8 +276,6 @@ public class CodeCmd implements CliCommand {
             return this;
         }
 
-
-
         private boolean hasMappingFile(CliArguments arguments) {
             return arguments.hasParam("b") || arguments.hasParam("he") || arguments
                     .hasParam("py") || arguments.hasParam("wb") || arguments.hasParam("cj")
@@ -313,7 +283,7 @@ public class CodeCmd implements CliCommand {
         }
 
         private boolean hasInputFile(CliArguments arguments) {
-            return arguments.getRemain().size() > 0;
+            return arguments.getPositionals().size() > 0;
         }
 
         private Charset getEncoding(CliArguments arguments) {
@@ -345,7 +315,7 @@ public class CodeCmd implements CliCommand {
         }
 
         private Path getInputPath(CliArguments arguments) {
-            return Paths.get(arguments.getRemain().get(0)).toAbsolutePath();
+            return Paths.get(arguments.getPositionals().get(0)).toAbsolutePath();
         }
     }
 }

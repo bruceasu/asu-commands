@@ -11,46 +11,63 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import me.asu.tui.framework.api.CliCommand;
-import me.asu.tui.framework.api.CliConsole;
-import me.asu.tui.framework.api.CliContext;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
+import me.asu.tui.api.*;
+import me.asu.tui.*;
 
 /**
  * 按行删除重复文本
  */
-public class LineUniqueCmd implements CliCommand
-{
+public class LineUniqueCmd extends CliCommand {
 
-    private static final String     NAMESPACE = "asu";
-    private static final String     CMD_NAME  = "line-unique";
-    private              Descriptor descriptor;
+    private static final String NAMESPACE = "asu";
+    private static final String CMD_NAME = "line-unique";
 
-    @Override
-    public Descriptor getDescriptor()
-    {
-        return (descriptor != null) ? descriptor : (descriptor = new InnerDescriptor());
+    public LineUniqueCmd() {
+        CliCmdLineOption opt = CliCmdLineOption.builder()
+                .shortName("h")
+                .longName("help")
+                .description("Print help message")
+                .build();
+
+        parser.addOption(opt);
     }
 
     @Override
-    public Object execute(CliContext ctx, String[] args)
-    {
+    public CliCmdLineParser getCliCmdLineParser() {
+        return parser;
+    }
+
+    @Override
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return CMD_NAME;
+    }
+
+    @Override
+    public String getDescription() {
+        return "按行删除重复文本。";
+    }
+
+    @Override
+    public Object execute(CliContext ctx, String[] args) {
         CliConsole console = ctx.getCliConsole();
 
         CliArguments arguments = null;
         try {
             arguments = parseArguments(args);
         } catch (Exception e) {
-            descriptor.printUsage(console);
+            printUsage(console);
             return null;
         }
         if (arguments.hasParam("h") || !arguments.hasRemain()) {
-            descriptor.printUsage(console);
+            printUsage(console);
             return null;
         }
-        List<String> remain = arguments.getRemain();
+        List<String> remain = arguments.getPositionals();
         remain.forEach(inputFile -> {
             Path inputPath = Paths.get(inputFile);
             Path outputPath = Paths.get(inputFile + ".tmp");
@@ -67,14 +84,13 @@ public class LineUniqueCmd implements CliCommand
         return 0;
     }
 
-    private void process(CliConsole c, Path inputPath, Path outputPath) throws IOException
-    {
+    private void process(CliConsole c, Path inputPath, Path outputPath) throws IOException {
         c.printf("处理文件： %s%n", inputPath);
         c.flush();
         Set<String> set = new HashSet<>();
         try (Stream<String> lines = Files.lines(inputPath, StandardCharsets.ISO_8859_1);
-             BufferedWriter writer = Files.newBufferedWriter(outputPath,
-                     StandardCharsets.ISO_8859_1)) {
+                BufferedWriter writer = Files.newBufferedWriter(outputPath,
+                        StandardCharsets.ISO_8859_1)) {
             set.clear();
             lines.forEach(line -> {
                 if (!set.contains(line)) {
@@ -86,8 +102,7 @@ public class LineUniqueCmd implements CliCommand
         }
     }
 
-    private void write(BufferedWriter bufferedWriter, String w)
-    {
+    private void write(BufferedWriter bufferedWriter, String w) {
         try {
             bufferedWriter.write(w);
             bufferedWriter.write(System.getProperty("line.separator"));
@@ -96,70 +111,13 @@ public class LineUniqueCmd implements CliCommand
         }
     }
 
-    public CliArguments parseArguments(String[] args)
-    {
+    public CliArguments parseArguments(String[] args) {
         CliArguments arguments = new CliArguments();
         if (args == null || args.length == 0) {
             return arguments;
         }
-        arguments = descriptor.getCliCmdLineParser().parse(args);
+        arguments = getCliCmdLineParser().parse(args);
         return arguments;
-    }
-
-
-    @Override
-    public void plug(CliContext plug)
-    {
-        //descriptor = new DescriptorImpl();
-
-    }
-
-    @Override
-    public void unplug(CliContext plug)
-    {
-        // nothing to do
-    }
-
-    private class InnerDescriptor implements Descriptor
-    {
-
-        CliCmdLineParser parser = new CliCmdLineParser();
-
-        InnerDescriptor()
-        {
-            CliCmdLineOption opt = CliCmdLineOption.builder()
-                                                   .shortName("h")
-                                                   .longName("help")
-                                                   .description("Print help message")
-                                                   .build();
-
-            parser.addOption(opt);
-        }
-
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
-
-        @Override
-        public String getNamespace()
-        {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName()
-        {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription()
-        {
-            return "按行删除重复文本。";
-        }
-
     }
 
 }

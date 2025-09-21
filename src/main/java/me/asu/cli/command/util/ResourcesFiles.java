@@ -1,31 +1,36 @@
 package me.asu.cli.command.util;
 
+import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
-import me.asu.util.Files;
-import me.asu.util.Streams;
 
 /**
  * Created by suk on 2019/6/2.
  */
 public class ResourcesFiles {
 
-    public static List<String> orders() {
+    public static List<String> orders() throws Exception {
         return ResourcesFiles.readLinesInResources("sort-order.txt");
     }
 
-    public static List<String> ordersT() {
+    public static List<String> ordersT() throws Exception {
         return ResourcesFiles.readLinesInResources("sort-order-t.txt");
     }
 
-    public static List<String> ordersPhrases() {
+    public static List<String> ordersPhrases() throws Exception {
         return ResourcesFiles.readLinesInResources("sort-order-phrases.txt");
     }
 
-    public static Map<String, String> loadAsMap(String name) {
+    public static Map<String, String> loadAsMap(String name) throws Exception {
         List<String> strings = readLinesInResources(name);
         Map<String, String> map = new HashMap<>();
         for (String line : strings) {
@@ -42,13 +47,14 @@ public class ResourcesFiles {
         return map;
     }
 
-    public static Map<String, List<String>> loadAsMapList(String name) {
+    public static Map<String, List<String>> loadAsMapList(String name) throws Exception {
         List<String> strings = readLinesInResources(name);
         Map<String, List<String>> map = toMapList(strings);
         return map;
     }
 
-    public static Map<String, List<String>> loadAsMapList(String name, String encoding) {
+    public static Map<String, List<String>> loadAsMapList(String name, String encoding)
+            throws Exception {
         List<String> strings = readLinesInResources(name, encoding);
         Map<String, List<String>> map = toMapList(strings);
         return map;
@@ -76,7 +82,7 @@ public class ResourcesFiles {
         return map;
     }
 
-    public static List<String> readLinesInResources(String name) {
+    public static List<String> readLinesInResources(String name) throws Exception {
 
         File file = new File(name);
         if (!file.exists()) {
@@ -98,13 +104,13 @@ public class ResourcesFiles {
             if (in == null) {
                 return Collections.emptyList();
             }
-            return Streams.readLinesAndClose(in);
+            return readLinesAndClose(new InputStreamReader(in, StandardCharsets.UTF_8));
         } else {
-            return Files.readLines(file);
+            return Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
         }
     }
 
-    public static List<String> readLinesInResources(String name, String charset) {
+    public static List<String> readLinesInResources(String name, String charset) throws Exception {
         File file = new File(name);
         if (!file.exists()) {
             file = new File("resources", name);
@@ -126,12 +132,47 @@ public class ResourcesFiles {
                 return Collections.emptyList();
             }
             try {
-                return Streams.readLinesAndClose(new InputStreamReader(in, charset));
+                return readLinesAndClose(new InputStreamReader(in, charset));
             } catch (UnsupportedEncodingException e) {
                 e.printStackTrace();
                 return Collections.emptyList();
             }
         }
-        return Files.readLines(file, charset);
+        return Files.readAllLines(file.toPath(), Charset.forName(charset));
+    }
+
+    public static List<String> readLinesAndClose(Reader reader) {
+        List<String> list = new LinkedList<String>();
+        if (reader == null) {
+            return list;
+        }
+        try (BufferedReader buffr = new BufferedReader(reader)) {
+            String line;
+            while ((line = buffr.readLine()) != null) {
+                list.add(line);
+            }
+        } catch (IOException e) {
+
+        } finally {
+            safeClose(reader);
+        }
+        return list;
+    }
+
+    /**
+     * 关闭一个可关闭对象，可以接受 null。如果成功关闭，返回 true，发生异常 返回 false
+     *
+     * @param cb 可关闭对象
+     * @return 是否成功关闭
+     */
+    public static boolean safeClose(Closeable cb) {
+        if (null != cb) {
+            try {
+                cb.close();
+            } catch (IOException e) {
+                return false;
+            }
+        }
+        return true;
     }
 }

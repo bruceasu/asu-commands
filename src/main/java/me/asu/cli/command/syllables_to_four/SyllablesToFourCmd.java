@@ -10,24 +10,44 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
-import me.asu.tui.framework.api.*;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
-import me.asu.util.Strings;
+import me.asu.tui.api.*;
+import me.asu.cli.command.util.StringUtils;
+import me.asu.tui.*;
 
 /**
  * 对词汇进行编码
  */
-public class SyllablesToFourCmd implements CliCommand {
+public class SyllablesToFourCmd extends CliCommand {
 
     private static final String NAMESPACE = "asu";
-    private static final String CMD_NAME = "syllables-to-four";
-    private Descriptor descriptor;
 
     @Override
-    public Descriptor getDescriptor() {
-        return (descriptor != null) ? descriptor : (descriptor = new InnerDescriptor());
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return "syllables-to-four";
+    }
+
+    @Override
+    public String getDescription() {
+        return "音节序列转4码字词编码";
+    }
+
+    public SyllablesToFourCmd() {
+        CliCmdLineOption opt1 = CliCmdLineOption.builder().build();
+        opt1.setShortName("e");
+        opt1.setLongName("encoding");
+        opt1.setHasArg(true);
+        opt1.setDescription("文件字符编码，默认为 UTF-8。");
+        CliCmdLineOption opt2 = CliCmdLineOption.builder().build();
+        opt2.setShortName("h");
+        opt2.setLongName("help");
+        opt2.setHasArg(false);
+        opt1.setDescription("打印帮助信息。");
+        parser.addOption(opt1, opt2);
     }
 
     @Override
@@ -44,12 +64,11 @@ public class SyllablesToFourCmd implements CliCommand {
 
     private void processInput(ArgumentsParser argumentsParser) {
         try (Stream<String> lines = Files.lines(argumentsParser.getInputPath(), argumentsParser.getEncoding());
-             BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())
-        ) {
+                BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())) {
             final AtomicInteger count = new AtomicInteger();
             lines.forEach(line -> {
                 count.incrementAndGet();
-                if(Strings.isBlank(line) || line.charAt(0) == '#') {
+                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
                     return;
                 }
                 String[] split = line.split("\\s+");
@@ -59,7 +78,7 @@ public class SyllablesToFourCmd implements CliCommand {
                     return;
                 }
                 List<String> keys = new ArrayList<>();
-                switch(word.length()){
+                switch (word.length()) {
                     case 1:
                         argumentsParser.c.printf("Error single word phrase: %s%n", line);
                         return;
@@ -68,15 +87,15 @@ public class SyllablesToFourCmd implements CliCommand {
                         keys.add(split[2]);
                         break;
                     case 3:
-                        keys.add(split[1].substring(0,1));
-                        keys.add(split[2].substring(0,1));
+                        keys.add(split[1].substring(0, 1));
+                        keys.add(split[2].substring(0, 1));
                         keys.add(split[3]);
                         break;
                     default:
-                        keys.add(split[1].substring(0,1));
-                        keys.add(split[2].substring(0,1));
-                        keys.add(split[3].substring(0,1));
-                        keys.add(split[split.length-1].substring(0,1));
+                        keys.add(split[1].substring(0, 1));
+                        keys.add(split[2].substring(0, 1));
+                        keys.add(split[3].substring(0, 1));
+                        keys.add(split[split.length - 1].substring(0, 1));
                         break;
                 }
                 write(bufferedWriter, keys, split[0]);
@@ -118,59 +137,7 @@ public class SyllablesToFourCmd implements CliCommand {
             return arguments;
         }
 
-        return descriptor.parse(args);
-    }
-
-    @Override
-    public void plug(CliContext plug) {
-        //descriptor = new DescriptorImpl();
-     }
-
-    @Override
-    public void unplug(CliContext plug) {
-        // nothing to do
-    }
-
-
-    private class InnerDescriptor implements Descriptor {
-
-        private CliCmdLineParser parser = new CliCmdLineParser();
-
-        @Override
-        public String getNamespace() {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName() {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription() {
-            return "音节序列转4码字词编码";
-        }
-
-        InnerDescriptor()
-        {
-            CliCmdLineOption opt1 = CliCmdLineOption.builder().build();
-            opt1.setShortName("e");
-            opt1.setLongName("encoding");
-            opt1.setHasArg(true);
-            opt1.setDescription("文件字符编码，默认为 UTF-8。");
-            CliCmdLineOption opt2 = CliCmdLineOption.builder().build();
-            opt2.setShortName("h");
-            opt2.setLongName("help");
-            opt2.setHasArg(false);
-            opt1.setDescription("打印帮助信息。");
-            parser.addOption(opt1, opt2);
-        }
-
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
+        return parse(args);
     }
 
     private class ArgumentsParser {
@@ -179,6 +146,7 @@ public class SyllablesToFourCmd implements CliCommand {
         private final String[] args;
         private final CliConsole c;
         CliArguments arguments = null;
+
         public ArgumentsParser(String[] args, CliConsole c) {
             this.args = args;
             this.c = c;
@@ -188,19 +156,18 @@ public class SyllablesToFourCmd implements CliCommand {
             return error;
         }
 
-
         public ArgumentsParser invoke() {
 
             try {
                 arguments = parseArguments(args);
             } catch (Exception e) {
-                descriptor.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
             if (arguments.hasParam("h")
                     || !hasInputFile()) {
-                descriptor.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
@@ -220,9 +187,8 @@ public class SyllablesToFourCmd implements CliCommand {
             return Paths.get(getInputPath().toAbsolutePath().toString() + ".out");
         }
 
-
         public boolean hasInputFile() {
-            return arguments.getRemain().size() > 0;
+            return arguments.getPositionals().size() > 0;
         }
 
         public Charset getEncoding() {
@@ -234,7 +200,7 @@ public class SyllablesToFourCmd implements CliCommand {
         }
 
         public Path getInputPath() {
-            return Paths.get(arguments.getRemain().get(0)).toAbsolutePath();
+            return Paths.get(arguments.getPositionals().get(0)).toAbsolutePath();
         }
     }
 }

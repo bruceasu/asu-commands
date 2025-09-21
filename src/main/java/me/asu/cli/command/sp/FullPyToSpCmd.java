@@ -25,28 +25,49 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
-import me.asu.tui.framework.api.*;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
-import me.asu.util.Strings;
+import me.asu.tui.api.*;
+import me.asu.cli.command.util.StringUtils;
+import me.asu.tui.*;
 
 /**
  * 对词汇进行编码
  */
-public class FullPyToSpCmd implements CliCommand {
+public class FullPyToSpCmd extends CliCommand {
 
     private static final String NAMESPACE = "asu";
-    private static final String     CMD_NAME   = "full2sp-he";
-    private static final Descriptor DESCRIPTOR = new InnerDescriptor();
+    private static final String CMD_NAME = "full2sp-he";
 
-    @Override
-    public Descriptor getDescriptor() {
-        return DESCRIPTOR;
+    public FullPyToSpCmd() {
+        CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("e").longName("encoding")
+                .description("File charset").hasArg(true).build();
+        CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("h").longName("help")
+                .description("Print help message.").build();
+
+        parser.addOption(opt1, opt2);
     }
 
     @Override
-    public Object execute(CliContext ctx,  String[] args) {
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return CMD_NAME;
+    }
+
+    @Override
+    public String getDescription() {
+        return "全拼转双拼编码";
+    }
+
+    @Override
+    public CliCmdLineParser getCliCmdLineParser() {
+        return parser;
+    }
+
+    @Override
+    public Object execute(CliContext ctx, String[] args) {
         CliConsole c = ctx.getCliConsole();
 
         ArgumentsParser argumentsParser = new ArgumentsParser(args, c).invoke();
@@ -60,13 +81,12 @@ public class FullPyToSpCmd implements CliCommand {
 
     private void processInput(ArgumentsParser argumentsParser) {
         try (Stream<String> lines = Files.lines(argumentsParser.getInputPath(), argumentsParser.getEncoding());
-             BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())
-        ) {
+                BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())) {
             Map<String, String> table = makeTable();
             final AtomicInteger count = new AtomicInteger();
             lines.forEach(line -> {
                 count.incrementAndGet();
-                if(Strings.isBlank(line) || line.charAt(0) == '#') {
+                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
                     return;
                 }
                 List<String> mapping = new ArrayList<>(line.length());
@@ -113,12 +133,10 @@ public class FullPyToSpCmd implements CliCommand {
         return b.toString();
     }
 
-
-
     @Override
     public void plug(CliContext plug) {
-        //descriptor = new DescriptorImpl();
-     }
+        // descriptor = new DescriptorImpl();
+    }
 
     @Override
     public void unplug(CliContext plug) {
@@ -208,46 +226,13 @@ public class FullPyToSpCmd implements CliCommand {
         return m;
     }
 
-
-    static class InnerDescriptor implements Descriptor {
-        CliCmdLineParser parser = new CliCmdLineParser();
-
-        InnerDescriptor()
-        {
-            CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("e").longName("encoding").description("File charset").hasArg(true).build();
-            CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("h").longName("help").description("Print help message.").build();
-
-            parser.addOption(opt1, opt2);
-        }
-
-        @Override
-        public String getNamespace() {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName() {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription() {
-            return "全拼转双拼编码";
-        }
-
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
-    }
-
     private class ArgumentsParser {
 
         private boolean error;
         private final String[] args;
         private final CliConsole c;
         CliArguments arguments = null;
+
         public ArgumentsParser(String[] args, CliConsole c) {
             this.args = args;
             this.c = c;
@@ -257,18 +242,17 @@ public class FullPyToSpCmd implements CliCommand {
             return error;
         }
 
-
         public ArgumentsParser invoke() {
 
             try {
-                arguments = DESCRIPTOR.parse(args);
+                arguments = parse(args);
             } catch (Exception e) {
-                DESCRIPTOR.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
             if (arguments.hasParam("h") || !hasInputFile()) {
-                DESCRIPTOR.printUsage(c);
+                printUsage(c);
                 error = true;
                 return this;
             }
@@ -285,9 +269,8 @@ public class FullPyToSpCmd implements CliCommand {
             return Paths.get(getInputPath().toAbsolutePath().toString() + ".sp");
         }
 
-
         public boolean hasInputFile() {
-            return arguments.getRemain().size() > 0;
+            return arguments.getPositionals().size() > 0;
         }
 
         public Charset getEncoding() {
@@ -299,7 +282,7 @@ public class FullPyToSpCmd implements CliCommand {
         }
 
         public Path getInputPath() {
-            return Paths.get(arguments.getRemain().get(0)).toAbsolutePath();
+            return Paths.get(arguments.getPositionals().get(0)).toAbsolutePath();
         }
     }
 }

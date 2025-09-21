@@ -1,5 +1,4 @@
 /*
- * Copyright 2012 ClamShell-Cli.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,44 +28,88 @@ import java.util.Set;
 import java.util.stream.Stream;
 import lombok.Data;
 import me.asu.cli.command.util.ResourcesFiles;
-import me.asu.tui.framework.api.CliCommand;
-import me.asu.tui.framework.api.CliConsole;
-import me.asu.tui.framework.api.CliContext;
-import me.asu.tui.framework.util.CliArguments;
-import me.asu.tui.framework.util.CliCmdLineOption;
-import me.asu.tui.framework.util.CliCmdLineParser;
-import me.asu.util.Strings;
+import me.asu.cli.command.util.StringUtils;
+import me.asu.tui.api.*;
+import me.asu.tui.*;
 
 /**
  * 按行过滤文本
  */
-public class LineFilterCmd implements CliCommand
-{
+public class LineFilterCmd extends CliCommand {
 
-    private static final String     NAMESPACE  = "asu";
-    private static final String     CMD_NAME   = "line-filter";
-    private static final Descriptor DESCRIPTOR = new InnerDescriptor();
+    private static final String NAMESPACE = "asu";
+    private static final String CMD_NAME = "line-filter";
 
-    @Override
-    public Descriptor getDescriptor()
-    {
-        return DESCRIPTOR;
+    CliCmdLineParser parser = new CliCmdLineParser();
+
+    public LineFilterCmd() {
+        CliCmdLineOption opt1 = CliCmdLineOption.builder()
+                .shortName("c")
+                .hasArg(true)
+                .description("按照 n 行匹配，默认值是 0。")
+                .build();
+        CliCmdLineOption opt2 = CliCmdLineOption.builder()
+                .shortName("d")
+                .hasArg(true)
+                .description("行分隔符号。")
+                .build();
+        CliCmdLineOption opt3 = CliCmdLineOption.builder()
+                .shortName("e")
+                .hasArg(true)
+                .description("文件字符编码，默认为 UTF-8。")
+                .build();
+        CliCmdLineOption opt4 = CliCmdLineOption.builder()
+                .shortName("h")
+                .longName("help")
+                .description("打印帮助信息。")
+                .build();
+        CliCmdLineOption opt5 = CliCmdLineOption.builder()
+                .shortName("b")
+                .hasArg(true)
+                .description("比对文件。")
+                .build();
+        CliCmdLineOption opt6 = CliCmdLineOption.builder()
+                .shortName("be")
+                .hasArg(true)
+                .description("比对文件字符编码。")
+                .build();
+
+        parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6);
     }
 
     @Override
-    public Object execute(CliContext ctx, String[] args)
-    {
+    public CliCmdLineParser getCliCmdLineParser() {
+        return parser;
+    }
+
+    @Override
+    public String getNamespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public String getName() {
+        return CMD_NAME;
+    }
+
+    @Override
+    public String getDescription() {
+        return "按行过滤文本。";
+    }
+
+    @Override
+    public Object execute(CliContext ctx, String[] args) {
         CliConsole c = ctx.getCliConsole();
 
         CliArguments arguments = null;
         try {
-            arguments = DESCRIPTOR.parse(args);
+            arguments = parse(args);
         } catch (Exception e) {
-            DESCRIPTOR.printUsage(c);
+            printUsage(c);
             return null;
         }
         if (arguments.hasParam("h") || !arguments.hasRemain() || !arguments.hasParam("b")) {
-            DESCRIPTOR.printUsage(c);
+            printUsage(c);
             return null;
         }
 
@@ -123,12 +166,11 @@ public class LineFilterCmd implements CliCommand
         return 0;
     }
 
-    String pickUpWord(String w, int columnIndex, String splitter)
-    {
-        if (Strings.isBlank(w)) {
+    String pickUpWord(String w, int columnIndex, String splitter) {
+        if (StringUtils.isBlank(w)) {
             return "";
         }
-        if (Strings.isBlank(splitter)) {
+        if (StringUtils.isBlank(splitter)) {
             return w;
         }
         splitter = splitter.trim();
@@ -143,8 +185,7 @@ public class LineFilterCmd implements CliCommand
         return split[columnIndex];
     }
 
-    private Set<String> loadBaseSet(CliArguments arguments)
-    {
+    private Set<String> loadBaseSet(CliArguments arguments) {
         Charset encoding = getEncoding(arguments);
         Charset baseFileEncoding = getBaseEncoding(arguments, encoding);
 
@@ -153,8 +194,7 @@ public class LineFilterCmd implements CliCommand
                 ResourcesFiles.readLinesInResources(baseFile, baseFileEncoding.name()));
     }
 
-    private void write(BufferedWriter bufferedWriter, String w)
-    {
+    private void write(BufferedWriter bufferedWriter, String w) {
         try {
             bufferedWriter.write(w);
             bufferedWriter.write(System.getProperty("line.separator"));
@@ -163,8 +203,7 @@ public class LineFilterCmd implements CliCommand
         }
     }
 
-    private int getColumn(CliArguments arguments)
-    {
+    private int getColumn(CliArguments arguments) {
         int column = 0;
         if (arguments.hasParam("c")) {
             try {
@@ -176,8 +215,7 @@ public class LineFilterCmd implements CliCommand
         return column;
     }
 
-    private Charset getEncoding(CliArguments arguments)
-    {
+    private Charset getEncoding(CliArguments arguments) {
         Charset encoding = StandardCharsets.UTF_8;
         if (arguments.hasParam("e")) {
             encoding = Charset.forName(arguments.getParam("e"));
@@ -185,8 +223,7 @@ public class LineFilterCmd implements CliCommand
         return encoding;
     }
 
-    private Charset getBaseEncoding(final CliArguments arguments, final Charset encoding)
-    {
+    private Charset getBaseEncoding(final CliArguments arguments, final Charset encoding) {
         Charset e = encoding;
         if (arguments.hasParam("be")) {
             e = Charset.forName(arguments.getParam("be"));
@@ -194,99 +231,26 @@ public class LineFilterCmd implements CliCommand
         return e;
     }
 
-    private Path getInputputPath(CliArguments arguments)
-    {
-        return Paths.get(arguments.getRemain().get(0)).toAbsolutePath();
+    private Path getInputputPath(CliArguments arguments) {
+        return Paths.get(arguments.getPositionals().get(0)).toAbsolutePath();
     }
 
-
     @Override
-    public void plug(CliContext plug)
-    {
-        //descriptor = new DescriptorImpl();
+    public void plug(CliContext plug) {
+        // descriptor = new DescriptorImpl();
 
     }
 
     @Override
-    public void unplug(CliContext plug)
-    {
+    public void unplug(CliContext plug) {
         // nothing to do
     }
 
     @Data
-    private class Word
-    {
+    private class Word {
 
         String line;
-        int    score;
-    }
-
-    static class InnerDescriptor implements Descriptor
-    {
-
-        CliCmdLineParser parser = new CliCmdLineParser();
-
-        InnerDescriptor()
-        {
-            CliCmdLineOption opt1 = CliCmdLineOption.builder()
-                                                    .shortName("c")
-                                                    .hasArg(true)
-                                                    .description("按照 n 行匹配，默认值是 0。")
-                                                    .build();
-            CliCmdLineOption opt2 = CliCmdLineOption.builder()
-                                                    .shortName("d")
-                                                    .hasArg(true)
-                                                    .description("行分隔符号。")
-                                                    .build();
-            CliCmdLineOption opt3 = CliCmdLineOption.builder()
-                                                    .shortName("e")
-                                                    .hasArg(true)
-                                                    .description("文件字符编码，默认为 UTF-8。")
-                                                    .build();
-            CliCmdLineOption opt4 = CliCmdLineOption.builder()
-                                                    .shortName("h")
-                                                    .longName("help")
-                                                    .description("打印帮助信息。")
-                                                    .build();
-            CliCmdLineOption opt5 = CliCmdLineOption.builder()
-                                                    .shortName("b")
-                                                    .hasArg(true)
-                                                    .description("比对文件。")
-                                                    .build();
-            CliCmdLineOption opt6 = CliCmdLineOption.builder()
-                                                    .shortName("be")
-                                                    .hasArg(true)
-                                                    .description("比对文件字符编码。")
-                                                    .build();
-
-            parser.addOption(opt1, opt2, opt3, opt4, opt5, opt6);
-        }
-
-        @Override
-        public CliCmdLineParser getCliCmdLineParser()
-        {
-            return parser;
-        }
-
-        @Override
-        public String getNamespace()
-        {
-            return NAMESPACE;
-        }
-
-        @Override
-        public String getName()
-        {
-            return CMD_NAME;
-        }
-
-        @Override
-        public String getDescription()
-        {
-            return "按行过滤文本。";
-        }
-
-
+        int score;
     }
 
 }
