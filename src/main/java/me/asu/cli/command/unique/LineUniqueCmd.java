@@ -1,16 +1,15 @@
 package me.asu.cli.command.unique;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.tui.api.*;
 import me.asu.tui.*;
 
@@ -67,48 +66,36 @@ public class LineUniqueCmd extends CliCommand {
             printUsage(console);
             return null;
         }
-        List<String> remain = arguments.getPositionals();
-        remain.forEach(inputFile -> {
-            Path inputPath = Paths.get(inputFile);
-            Path outputPath = Paths.get(inputFile + ".tmp");
+        int result = 0;
+        for (String inputFile : arguments.getPositionals()) {
+            Path inputPath = Paths.get(inputFile).toAbsolutePath();
             try {
-                process(console, inputPath, outputPath);
-                Files.move(outputPath, inputPath, StandardCopyOption.REPLACE_EXISTING);
+                process(console, inputPath);
                 console.printf("处理文件： %s 完成%n", inputPath);
             } catch (IOException e) {
-                e.printStackTrace();
-                console.printf("处理文件： %s 失败。%n", inputPath);
-                console.flush();
+                console.printf("处理文件： %s 失败。%s%n", inputPath, e.getMessage());
+                result = 1;
             }
-        });
-        return 0;
+        }
+        return result;
     }
 
-    private void process(CliConsole c, Path inputPath, Path outputPath) throws IOException {
+    private void process(CliConsole c, Path inputPath) throws IOException {
         c.printf("处理文件： %s%n", inputPath);
         c.flush();
-        Set<String> set = new HashSet<>();
-        try (Stream<String> lines = Files.lines(inputPath, StandardCharsets.ISO_8859_1);
-                BufferedWriter writer = Files.newBufferedWriter(outputPath,
-                        StandardCharsets.ISO_8859_1)) {
-            set.clear();
-            lines.forEach(line -> {
-                if (!set.contains(line)) {
-                    set.add(line);
-                    write(writer, line);
+        OutputFile.replace(inputPath, temporary -> {
+            Set<String> seen = new HashSet<>();
+            try (BufferedReader reader = Files.newBufferedReader(inputPath, StandardCharsets.ISO_8859_1);
+                 BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.ISO_8859_1)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (seen.add(line)) {
+                        writer.write(line);
+                        writer.newLine();
+                    }
                 }
-            });
-            writer.flush();
-        }
-    }
-
-    private void write(BufferedWriter bufferedWriter, String w) {
-        try {
-            bufferedWriter.write(w);
-            bufferedWriter.write(System.getProperty("line.separator"));
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+            }
+        });
     }
 
     public CliArguments parseArguments(String[] args) {

@@ -7,6 +7,7 @@ public class SimplifiedChineseSearcher extends CommonSearcher {
         public SimplifiedChineseSearcher() {
            super(ResourcesFiles.orders());
         }
+
         @Override
         public int searchOrder(String w) {
             Integer integer = orderMap.get(w);

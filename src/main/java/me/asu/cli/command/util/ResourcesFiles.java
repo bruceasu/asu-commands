@@ -7,7 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UnsupportedEncodingException;
+import java.io.UncheckedIOException;
+import java.io.FileNotFoundException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,19 +19,19 @@ import java.util.*;
  */
 public class ResourcesFiles {
 
-    public static List<String> orders() throws Exception {
+    public static List<String> orders() {
         return ResourcesFiles.readLinesInResources("sort-order.txt");
     }
 
-    public static List<String> ordersT() throws Exception {
+    public static List<String> ordersT() {
         return ResourcesFiles.readLinesInResources("sort-order-t.txt");
     }
 
-    public static List<String> ordersPhrases() throws Exception {
+    public static List<String> ordersPhrases() {
         return ResourcesFiles.readLinesInResources("sort-order-phrases.txt");
     }
 
-    public static Map<String, String> loadAsMap(String name) throws Exception {
+    public static Map<String, String> loadAsMap(String name) {
         List<String> strings = readLinesInResources(name);
         Map<String, String> map = new HashMap<>();
         for (String line : strings) {
@@ -47,17 +48,15 @@ public class ResourcesFiles {
         return map;
     }
 
-    public static Map<String, List<String>> loadAsMapList(String name) throws Exception {
+    public static Map<String, List<String>> loadAsMapList(String name){
         List<String> strings = readLinesInResources(name);
         Map<String, List<String>> map = toMapList(strings);
         return map;
     }
 
-    public static Map<String, List<String>> loadAsMapList(String name, String encoding)
-            throws Exception {
+    public static Map<String, List<String>> loadAsMapList(String name, String encoding) {
         List<String> strings = readLinesInResources(name, encoding);
-        Map<String, List<String>> map = toMapList(strings);
-        return map;
+        return toMapList(strings);
     }
 
     public static Map<String, List<String>> toMapList(List<String> strings) {
@@ -82,67 +81,39 @@ public class ResourcesFiles {
         return map;
     }
 
-    public static List<String> readLinesInResources(String name) throws Exception {
-
-        File file = new File(name);
-        if (!file.exists()) {
-            file = new File("resources", name);
-        }
-        if (!file.exists()) {
-            String myDIR = OsHelper.getMyDIR();
-            file = new File(myDIR, name);
-        }
-        if (!file.exists()) {
-            String myDIR = OsHelper.getMyDIR();
-            file = new File(myDIR, "resources" + File.separator + name);
-        }
-        if (!file.exists()) {
-            // try classpath
-            InputStream in = ResourcesFiles.class
-                    .getClassLoader()
-                    .getResourceAsStream(name);
-            if (in == null) {
-                return Collections.emptyList();
-            }
-            return readLinesAndClose(new InputStreamReader(in, StandardCharsets.UTF_8));
-        } else {
-            return Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
-        }
+    public static List<String> readLinesInResources(String name) {
+        return readLinesInResources(name, StandardCharsets.UTF_8.name());
     }
 
-    public static List<String> readLinesInResources(String name, String charset) throws Exception {
+    public static List<String> readLinesInResources(String name, String charset) {
+        Charset encoding = Charset.forName(charset);
         File file = new File(name);
-        if (!file.exists()) {
+        if (!file.exists() && !file.isAbsolute()) {
             file = new File("resources", name);
-        }
-        if (!file.exists()) {
-            String myDIR = OsHelper.getMyDIR();
-            file = new File(myDIR, name);
-        }
-        if (!file.exists()) {
-            String myDIR = OsHelper.getMyDIR();
-            file = new File(myDIR, "resources" + File.separator + name);
-        }
-        if (!file.exists()) {
-            // try classpath
-            InputStream in = ResourcesFiles.class
-                    .getClassLoader()
-                    .getResourceAsStream(name);
-            if (in == null) {
-                return Collections.emptyList();
-            }
-            try {
-                return readLinesAndClose(new InputStreamReader(in, charset));
-            } catch (UnsupportedEncodingException e) {
-                e.printStackTrace();
-                return Collections.emptyList();
+            if (!file.exists()) {
+                File pluginDir = new File(OsHelper.getMyDIR());
+                file = new File(pluginDir, name);
+                if (!file.exists()) {
+                    file = new File(new File(pluginDir, "resources"), name);
+                }
             }
         }
-        return Files.readAllLines(file.toPath(), Charset.forName(charset));
+        try {
+            if (file.exists()) {
+                return Files.readAllLines(file.toPath(), encoding);
+            }
+            InputStream stream = ResourcesFiles.class.getClassLoader().getResourceAsStream(name);
+            if (stream == null) {
+                throw new FileNotFoundException(name);
+            }
+            return readLinesAndClose(new InputStreamReader(stream, encoding.newDecoder()));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public static List<String> readLinesAndClose(Reader reader) {
-        List<String> list = new LinkedList<String>();
+        List<String> list = new ArrayList<>();
         if (reader == null) {
             return list;
         }
@@ -152,9 +123,7 @@ public class ResourcesFiles {
                 list.add(line);
             }
         } catch (IOException e) {
-
-        } finally {
-            safeClose(reader);
+            throw new UncheckedIOException(e);
         }
         return list;
     }

@@ -14,7 +14,9 @@
  */
 package me.asu.cli.command.code;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.UncheckedIOException;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.stream.Stream;
-import lombok.Data;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.cli.command.util.ResourcesFiles;
 import me.asu.cli.command.util.StringUtils;
 import me.asu.tui.api.*;
@@ -82,114 +83,63 @@ public class CodeCmd extends CliCommand {
         CliConsole c = ctx.getCliConsole();
 
         CodeContext codeCtx = new CodeContext();
-        ArgumentsParser argumentsParser = new ArgumentsParser(args, c, codeCtx).invoke();
-        if (argumentsParser.isError()) {
+        try {
+            ArgumentsParser parsed = new ArgumentsParser(args, c, codeCtx).invoke();
+            if (parsed.isError()) {
+                return 1;
+            }
+            processInput(codeCtx);
+            return 0;
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            c.printf("%s%n", e.getMessage());
             return 1;
         }
-
-        processInput(codeCtx);
-        return 0;
     }
 
-    private void processInput(CodeContext codeCtx) {
-        try (Stream<String> lines = Files.lines(codeCtx.getInputPath(), codeCtx.getEncoding());
-                BufferedWriter bufferedWriter = Files.newBufferedWriter(codeCtx.getOutputPath())) {
-            lines.forEach(line -> {
-                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
-                    return;
-                }
-                codeCtx.setPhrase(line);
-                final List<String> words = new ArrayList<>();
-                final List<String> keys = new ArrayList<>();
-                g(words, keys, 0, codeCtx, bufferedWriter);
-            });
-        } catch (IOException e) {
-            e.printStackTrace();
+    private void processInput(CodeContext ctx) throws IOException {
+        if (Files.exists(ctx.outputPath) && Files.isSameFile(ctx.inputPath, ctx.outputPath)) {
+            throw new IOException("Input and output refer to the same file: " + ctx.outputPath);
         }
+        OutputFile.replace(ctx.outputPath, temporary -> {
+            try (BufferedReader reader = Files.newBufferedReader(ctx.inputPath, ctx.encoding);
+                 BufferedWriter writer = Files.newBufferedWriter(temporary)) {
+                String phrase;
+                while ((phrase = reader.readLine()) != null) {
+                    if (StringUtils.isNotBlank(phrase) && phrase.charAt(0) != '#') {
+                        encode(phrase, 0, ctx, new ArrayList<>(), writer);
+                    }
+                }
+            }
+        });
     }
 
-    /**
-     * 递归处理
-     * 
-     * @param keys
-     * @param words
-     * @param start
-     * @param codeContext
-     * @param bufferedWriter
-     */
-    private void g(List<String> keys, List<String> words, int start,
-            CodeContext codeContext, BufferedWriter bufferedWriter) {
-        if (start == codeContext.getPhrase().length()) {
-            write(bufferedWriter, keys, words);
+    private void encode(String phrase, int start, CodeContext ctx, List<String> keys,
+                        BufferedWriter writer) throws IOException {
+        if (start == phrase.length()) {
+            writer.write(phrase);
+            writer.write('\t');
+            writer.write(String.join(" ", keys));
+            writer.newLine();
             return;
         }
-
-        for (int i = start; i < Math.min(codeContext.getPhrase().length(),
-                start + codeContext.getMaxWordLength()); i++) {
-            String w = codeContext.getPhrase().substring(start, i + 1);
-            if (codeContext.getWordMap().containsKey(w)) {
-                for (String k : codeContext.getWordMap().get(w)) {
-                    List<String> newKeys = new ArrayList<>(keys);
-                    List<String> newWords = new ArrayList<>(words);
-
-                    newKeys.add(k);
-                    newWords.add(w);
-                    g(newKeys, newWords, i + 1, codeContext, bufferedWriter);
+        for (int end = start + 1; end <= phrase.length() && end - start <= ctx.maxWordLength; end++) {
+            List<String> codes = ctx.wordMap.get(phrase.substring(start, end));
+            if (codes != null) {
+                for (String code : codes) {
+                    keys.add(code);
+                    encode(phrase, end, ctx, keys, writer);
+                    keys.remove(keys.size() - 1);
                 }
             }
         }
-
     }
 
-    private void write(BufferedWriter bufferedWriter, List<String> keys, List<String> words) {
-        try {
-            String text = String.format("%s\t%s%n", join(words, ""), join(keys, " "));
-            bufferedWriter.write(text);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private String join(Collection<String> coll, String delimiter) {
-        StringBuilder b = new StringBuilder();
-        for (String s : coll) {
-            b.append(s).append(delimiter);
-        }
-        if (b.length() > 0) {
-            b.setLength(b.length() - delimiter.length());
-        }
-        return b.toString();
-    }
-
-    @Data
-    private class CodeContext {
-        final Map<String, List<String>> wordMap = new HashMap<>();
-        String phrase;
-        int maxWordLength = 0;
-        private Charset encoding;
-        private Path outputPath;
-        private Path inputPath;
-
-        public CodeContext setWordMap(Map<String, List<String>> map) {
-            wordMap.clear();
-            maxWordLength = 0;
-            if (map != null) {
-                wordMap.putAll(map);
-            }
-            for (List<String> l : map.values()) {
-                if (l.size() > maxWordLength) {
-                    maxWordLength = l.size();
-                }
-            }
-
-            return this;
-        }
-
-        public CodeContext setPhrase(String p) {
-            this.phrase = p;
-
-            return this;
-        }
+    private static class CodeContext {
+        Map<String, List<String>> wordMap;
+        int maxWordLength;
+        Charset encoding;
+        Path outputPath;
+        Path inputPath;
     }
 
     private class ArgumentsParser {
@@ -209,11 +159,7 @@ public class CodeCmd extends CliCommand {
             return error;
         }
 
-        public CodeContext getCodeCtx() {
-            return codeCtx;
-        }
-
-        public ArgumentsParser invoke() {
+        public ArgumentsParser invoke() throws IOException {
             CliArguments arguments = null;
             try {
                 arguments = parse(args);
@@ -230,31 +176,34 @@ public class CodeCmd extends CliCommand {
                 return this;
             }
 
-            String delimiter = arguments.getParam("d");
-            codeCtx.setEncoding(getEncoding(arguments));
+            codeCtx.encoding = getEncoding(arguments);
 
-            codeCtx.setOutputPath(Paths.get("coded.txt"));
+            codeCtx.outputPath = Paths.get("coded.txt");
             Map<String, List<String>> mapping;
-            int column = getColumn(arguments);
             if (arguments.hasParam("b")) {
                 String mappingFile = arguments.getParam("b");
-                Charset baseFileEncoding = getMapFileEncoding(arguments, codeCtx.getEncoding());
+                Path mappingPath = Paths.get(mappingFile);
+                if (Files.exists(mappingPath) && Files.exists(codeCtx.outputPath)
+                        && Files.isSameFile(mappingPath, codeCtx.outputPath)) {
+                    throw new IOException("Dictionary and output refer to the same file: " + mappingPath);
+                }
+                Charset baseFileEncoding = getMapFileEncoding(arguments, codeCtx.encoding);
                 mapping = ResourcesFiles.loadAsMapList(mappingFile, baseFileEncoding.name());
                 c.printf("编码文件： %s%n", mappingFile);
                 c.printf("字符编码： %s%n", baseFileEncoding);
-            } else if (arguments.hasParam("-py")) {
+            } else if (arguments.hasParam("py")) {
                 mapping = ResourcesFiles.loadAsMapList("gbkpy.txt");
                 c.printf("编码文件： 使用内置全拼%n");
-            } else if (arguments.hasParam("-he")) {
+            } else if (arguments.hasParam("he")) {
                 mapping = ResourcesFiles.loadAsMapList("he.txt");
                 c.printf("编码文件： 使用内置小鹤双拼%n");
-            } else if (arguments.hasParam("-wb")) {
+            } else if (arguments.hasParam("wb")) {
                 mapping = ResourcesFiles.loadAsMapList("wubi.txt");
                 c.printf("编码文件： 使用内置五笔%n");
-            } else if (arguments.hasParam("-cj")) {
+            } else if (arguments.hasParam("cj")) {
                 mapping = ResourcesFiles.loadAsMapList("cj5-70000.txt");
                 c.printf("编码文件： 使用内置仓颉%n");
-            } else if (arguments.hasParam("-sc")) {
+            } else if (arguments.hasParam("sc")) {
                 mapping = ResourcesFiles.loadAsMapList("sc.txt");
                 c.printf("编码文件： 使用内置速成%n");
             } else {
@@ -263,13 +212,12 @@ public class CodeCmd extends CliCommand {
                 return this;
             }
 
-            codeCtx.setWordMap(mapping);
-            codeCtx.setInputPath(getInputPath(arguments));
-            c.printf("处理文件： %s%n", codeCtx.getInputPath());
-            c.printf("字符编码： %s%n", codeCtx.getEncoding());
-            c.printf("行分隔符： %s%n", delimiter);
-            c.printf("行： %d%n", column);
-            c.printf("输出文件： %s%n", codeCtx.getOutputPath());
+            codeCtx.wordMap = mapping;
+            codeCtx.maxWordLength = mapping.keySet().stream().mapToInt(String::length).max().orElse(0);
+            codeCtx.inputPath = getInputPath(arguments);
+            c.printf("处理文件： %s%n", codeCtx.inputPath);
+            c.printf("字符编码： %s%n", codeCtx.encoding);
+            c.printf("输出文件： %s%n", codeCtx.outputPath);
             c.printf("%n");
             c.flush();
             error = false;
@@ -292,18 +240,6 @@ public class CodeCmd extends CliCommand {
                 encoding = Charset.forName(arguments.getParam("e"));
             }
             return encoding;
-        }
-
-        private int getColumn(CliArguments arguments) {
-            int column = 0;
-            if (arguments.hasParam("c")) {
-                try {
-                    column = Integer.parseInt(arguments.getParam("c"));
-                } catch (NumberFormatException e) {
-                    column = 0;
-                }
-            }
-            return column;
         }
 
         private Charset getMapFileEncoding(final CliArguments arguments, final Charset encoding) {

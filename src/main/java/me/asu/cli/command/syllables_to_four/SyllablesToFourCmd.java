@@ -1,5 +1,6 @@
 package me.asu.cli.command.syllables_to_four;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -8,10 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.tui.api.*;
-import me.asu.cli.command.util.StringUtils;
 import me.asu.tui.*;
 
 /**
@@ -46,7 +45,7 @@ public class SyllablesToFourCmd extends CliCommand {
         opt2.setShortName("h");
         opt2.setLongName("help");
         opt2.setHasArg(false);
-        opt1.setDescription("打印帮助信息。");
+        opt2.setDescription("打印帮助信息。");
         parser.addOption(opt1, opt2);
     }
 
@@ -54,34 +53,47 @@ public class SyllablesToFourCmd extends CliCommand {
     public Object execute(CliContext ctx, String[] args) {
         CliConsole console = ctx.getCliConsole();
 
-        ArgumentsParser argumentsParser = new ArgumentsParser(args, console).invoke();
-        if (argumentsParser.isError()) {
+        try {
+            ArgumentsParser argumentsParser = new ArgumentsParser(args, console).invoke();
+            if (argumentsParser.isError()) {
+                return 1;
+            }
+            processInput(argumentsParser);
+            return 0;
+        } catch (IOException | IllegalArgumentException e) {
+            console.printf("%s%n", e.getMessage());
             return 1;
         }
-        processInput(argumentsParser);
-        return 0;
     }
 
-    private void processInput(ArgumentsParser argumentsParser) {
-        try (Stream<String> lines = Files.lines(argumentsParser.getInputPath(), argumentsParser.getEncoding());
-                BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())) {
-            final AtomicInteger count = new AtomicInteger();
-            lines.forEach(line -> {
-                count.incrementAndGet();
-                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
-                    return;
+    private void processInput(ArgumentsParser argumentsParser) throws IOException {
+        OutputFile.replace(argumentsParser.getOutputPath(), temporary -> convert(argumentsParser, temporary));
+        argumentsParser.c.printf("保存到： %s%n", argumentsParser.getOutputPath());
+    }
+
+    private void convert(ArgumentsParser argumentsParser, Path temporary) throws IOException {
+        int count = 0;
+        try (BufferedReader reader = Files.newBufferedReader(argumentsParser.getInputPath(), argumentsParser.getEncoding());
+             BufferedWriter writer = Files.newBufferedWriter(temporary)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                count++;
+                line = line.trim();
+                if (line.isEmpty() || line.charAt(0) == '#') {
+                    continue;
                 }
                 String[] split = line.split("\\s+");
                 String word = split[0];
-                if (word.length() != split.length - 1) {
-                    argumentsParser.c.printf("Error syables: %s%n", line);
-                    return;
+                int length = word.codePointCount(0, word.length());
+                if (length != split.length - 1) {
+                    argumentsParser.c.printf("Syllable count mismatch: %s%n", line);
+                    continue;
                 }
                 List<String> keys = new ArrayList<>();
-                switch (word.length()) {
+                switch (length) {
                     case 1:
                         argumentsParser.c.printf("Error single word phrase: %s%n", line);
-                        return;
+                        continue;
                     case 2:
                         keys.add(split[1]);
                         keys.add(split[2]);
@@ -98,37 +110,14 @@ public class SyllablesToFourCmd extends CliCommand {
                         keys.add(split[split.length - 1].substring(0, 1));
                         break;
                 }
-                write(bufferedWriter, keys, split[0]);
-                if (count.get() % 1000 == 0) {
-                    argumentsParser.c.printf("processing %d lines.%n", count.get());
+                writer.write(word + "\t" + String.join("", keys));
+                writer.newLine();
+                if (count % 1000 == 0) {
+                    argumentsParser.c.printf("processing %d lines.%n", count);
                 }
-            });
-            bufferedWriter.flush();
-            argumentsParser.c.printf("processing %d lines.%n", count.get());
-            argumentsParser.c.printf("保存到： %s%n", argumentsParser.getOutputPath());
-        } catch (IOException e) {
-            e.printStackTrace();
+            }
         }
-    }
-
-    private void write(BufferedWriter bufferedWriter, List<String> keys, String words) {
-        try {
-            String text = String.format("%s\t%s%n", words, join(keys, ""));
-            bufferedWriter.write(text);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private String join(Collection<String> coll, String delimiter) {
-        StringBuilder b = new StringBuilder();
-        for (String s : coll) {
-            b.append(s).append(delimiter);
-        }
-        if (b.length() > 0) {
-            b.setLength(b.length() - delimiter.length());
-        }
-        return b.toString();
+        argumentsParser.c.printf("processing %d lines.%n", count);
     }
 
     private CliArguments parseArguments(String[] args) {
@@ -171,8 +160,6 @@ public class SyllablesToFourCmd extends CliCommand {
                 error = true;
                 return this;
             }
-
-            Map<String, List<String>> mapping;
 
             c.printf("处理文件： %s%n", getInputPath());
             c.printf("字符编码： %s%n", getEncoding());

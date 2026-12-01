@@ -16,18 +16,17 @@ package me.asu.cli.command.cnsort;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Map;
-import java.util.PriorityQueue;
-import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.List;
 import java.util.stream.Stream;
-import lombok.Data;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.tui.CliArguments;
 import me.asu.tui.CliCmdLineOption;
 import me.asu.tui.api.*;
@@ -48,17 +47,12 @@ public class ChineseSortCmd extends CliCommand {
 
     public ChineseSortCmd() {
 
-        CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("c").hasArg(true).description("按照 n 行匹配，默认值是 0。")
-                .build();
+        CliCmdLineOption opt1 = CliCmdLineOption.builder().shortName("c").hasArg(true).description("按照第 n 列匹配，默认值是 0。").build();
         CliCmdLineOption opt2 = CliCmdLineOption.builder().shortName("d").hasArg(true).description("行分隔符号。").build();
-        CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。")
-                .build();
-        CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。")
-                .build();
-        CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("o").longName("output").hasArg(true)
-                .description("比对结果输出文件。").build();
-        CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("type").hasArg(true)
-                .description("排序类型, 默认是简体字字频。\n" + "\tp: 简体词组词频\n" + "\ts: 简体字字频\n" + "\tt: 繁体字字频").build();
+        CliCmdLineOption opt3 = CliCmdLineOption.builder().shortName("e").hasArg(true).description("文件字符编码，默认为 UTF-8。").build();
+        CliCmdLineOption opt4 = CliCmdLineOption.builder().shortName("h").longName("help").description("打印帮助信息。").build();
+        CliCmdLineOption opt5 = CliCmdLineOption.builder().shortName("o").longName("output").hasArg(true).description("比对结果输出文件。").build();
+        CliCmdLineOption opt6 = CliCmdLineOption.builder().shortName("type").hasArg(true).description("排序类型, 默认是简体字字频。\n" + "\tp: 简体词组词频\n" + "\ts: 简体字字频\n" + "\tt: 繁体字字频").build();
         CliCmdLineOption opt7 = CliCmdLineOption.builder().shortName("p").description("等同 -type p。").build();
         CliCmdLineOption opt8 = CliCmdLineOption.builder().shortName("s").description("等同 -type s。").build();
         CliCmdLineOption opt9 = CliCmdLineOption.builder().shortName("t").description("等同 -type t。").build();
@@ -97,6 +91,16 @@ public class ChineseSortCmd extends CliCommand {
             return null;
         }
 
+        try {
+            sort(arguments, c);
+            return null;
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            c.printf("%s%n", e.getMessage());
+            return 1;
+        }
+    }
+
+    private void sort(CliArguments arguments, CliConsole c) throws IOException {
         ChineseSearcher chineseSearcher = getChineseSearcher(arguments);
         Path outputPath = getOutputPath(arguments);
         Path inputPath = Paths.get(arguments.getPositionals().get(0));
@@ -107,55 +111,43 @@ public class ChineseSortCmd extends CliCommand {
         c.printf("处理文件： %s%n", inputPath);
         c.printf("字符编码： %s%n", encoding);
         c.printf("行分隔符： %s%n", delimiter);
-        c.printf("行： %d%n", column);
+        c.printf("列： %d%n", column);
 
         c.printf("%n");
         c.flush();
 
-        PriorityQueue<Word> words = new PriorityQueue<Word>(Comparator.comparingInt(Word::getScore));
-        AtomicInteger count = new AtomicInteger();
-        try (Stream<String> lines = Files.lines(inputPath, encoding);) {
+        List<Word> words = new ArrayList<>();
+        try (Stream<String> lines = Files.lines(inputPath, encoding)) {
             lines.forEach(line -> {
                 Word w = new Word();
                 w.setLine(line);
-                int order = chineseSearcher.searchOrderByColumn(line, column, delimiter);
-                w.setScore(order);
+                w.setScore(chineseSearcher.searchOrderByColumn(line, column, delimiter));
                 words.add(w);
-                int i = count.incrementAndGet();
-                if (i % 10000 == 0) {
-                    c.printf("processing %d lines.%n", i);
+                if (words.size() % 10000 == 0) {
+                    c.printf("processing %d lines.%n", words.size());
                 }
             });
-        } catch (IOException e) {
-            e.printStackTrace();
         }
+        words.sort(Comparator.comparingInt(Word::getScore));
+        Files.createDirectories(outputPath.getParent());
+        OutputFile.replace(outputPath, temporary -> {
+            try (BufferedWriter writer = Files.newBufferedWriter(temporary)) {
+                for (Word word : words) {
+                    writer.write(word.getLine());
+                    writer.newLine();
+                }
+            }
+        });
         c.printf("处理了%d个字词。%n", words.size());
         c.printf("保存文件到：%s%n", outputPath);
         c.flush();
-        try (BufferedWriter bufferedWriter = Files.newBufferedWriter(outputPath)) {
-            words.forEach(w -> write(bufferedWriter, w));
-            bufferedWriter.flush();
-        } catch (IOException e) {
-            e.printStackTrace();
-        } finally {
-        }
-        return null;
-    }
-
-    private void write(BufferedWriter bufferedWriter, Word w) {
-        try {
-            bufferedWriter.write(w.getLine());
-            bufferedWriter.write(System.getProperty("line.separator"));
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
     }
 
     private int getColumn(CliArguments arguments) {
         int column = 0;
-        if (arguments.hasParam("-c")) {
+        if (arguments.hasParam("c")) {
             try {
-                column = Integer.parseInt(arguments.getParam("-c"));
+                column = Integer.parseInt(arguments.getParam("c"));
             } catch (NumberFormatException e) {
                 column = 0;
             }
@@ -178,20 +170,12 @@ public class ChineseSortCmd extends CliCommand {
         } else {
             output = arguments.getPositionals().get(0) + ".out";
         }
-        Path outPath = Paths.get(output).toAbsolutePath();
-        if (!Files.exists(outPath.getParent())) {
-            try {
-                Files.createDirectories(outPath.getParent());
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-        return outPath;
+        return Paths.get(output).toAbsolutePath();
     }
 
     private ChineseSearcher getChineseSearcher(CliArguments arguments) {
         ChineseSearcher chineseSearcher;
-        String type = null;
+        String type = TYPE_SIMPLIFIED;
         if (arguments.hasParam("p")) {
             type = TYPE_PHRASE;
         } else if (arguments.hasParam("s")) {
@@ -218,11 +202,25 @@ public class ChineseSortCmd extends CliCommand {
         return chineseSearcher;
     }
 
-    @Data
     private class Word {
-
         String line;
         int score;
+
+        public String getLine() {
+            return line;
+        }
+
+        public void setLine(String line) {
+            this.line = line;
+        }
+
+        public int getScore() {
+            return score;
+        }
+
+        public void setScore(int score) {
+            this.score = score;
+        }
     }
 
 }

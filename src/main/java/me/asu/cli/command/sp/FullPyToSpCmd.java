@@ -15,6 +15,7 @@
  */
 package me.asu.cli.command.sp;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -23,10 +24,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.tui.api.*;
-import me.asu.cli.command.util.StringUtils;
 import me.asu.tui.*;
 
 /**
@@ -70,78 +69,62 @@ public class FullPyToSpCmd extends CliCommand {
     public Object execute(CliContext ctx, String[] args) {
         CliConsole c = ctx.getCliConsole();
 
-        ArgumentsParser argumentsParser = new ArgumentsParser(args, c).invoke();
-        if (argumentsParser.isError()) {
+        try {
+            ArgumentsParser argumentsParser = new ArgumentsParser(args, c).invoke();
+            if (argumentsParser.isError()) {
+                return 1;
+            }
+            processInput(argumentsParser);
+            return 0;
+        } catch (IOException | IllegalArgumentException e) {
+            c.printf("%s%n", e.getMessage());
             return 1;
         }
-
-        processInput(argumentsParser);
-        return 0;
     }
 
-    private void processInput(ArgumentsParser argumentsParser) {
-        try (Stream<String> lines = Files.lines(argumentsParser.getInputPath(), argumentsParser.getEncoding());
-                BufferedWriter bufferedWriter = Files.newBufferedWriter(argumentsParser.getOutputPath())) {
-            Map<String, String> table = makeTable();
-            final AtomicInteger count = new AtomicInteger();
-            lines.forEach(line -> {
-                count.incrementAndGet();
-                if (StringUtils.isBlank(line) || line.charAt(0) == '#') {
-                    return;
+    private void processInput(ArgumentsParser argumentsParser) throws IOException {
+        OutputFile.replace(argumentsParser.getOutputPath(), temporary -> convert(argumentsParser, temporary));
+        argumentsParser.c.printf("保存到： %s%n", argumentsParser.getOutputPath());
+    }
+
+    private void convert(ArgumentsParser argumentsParser, Path temporary) throws IOException {
+        int count = 0;
+        Map<String, String> table = makeTable();
+        try (BufferedReader reader = Files.newBufferedReader(argumentsParser.getInputPath(), argumentsParser.getEncoding());
+             BufferedWriter writer = Files.newBufferedWriter(temporary)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                count++;
+                line = line.trim();
+                if (line.isEmpty() || line.charAt(0) == '#') {
+                    continue;
                 }
-                List<String> mapping = new ArrayList<>(line.length());
                 String[] split = line.split("\\s+");
+                if (split.length < 2) {
+                    argumentsParser.c.printf("Missing syllables: %s%n", line);
+                    continue;
+                }
+                List<String> codes = new ArrayList<>();
                 for (int i = 1; i < split.length; i++) {
-                    if (table.containsKey(split[i])) {
-                        mapping.add(table.get(split[i]));
-                    } else {
-                        System.out.println("split[i] is not exits:  " + split[i]);
+                    String code = table.get(split[i]);
+                    if (code == null) {
+                        argumentsParser.c.printf("Unknown syllable: %s%n", split[i]);
+                        break;
                     }
+                    codes.add(code);
                 }
-                if (mapping.size() == split.length - 1) {
-                    write(bufferedWriter, mapping, split[0]);
+                if (codes.size() == split.length - 1) {
+                    writer.write(split[0] + "\t" + String.join(" ", codes));
+                    writer.newLine();
                 }
-                if (count.get() % 1000 == 0) {
-                    argumentsParser.c.printf("processing %d lines.%n", count.get());
+                if (count % 1000 == 0) {
+                    argumentsParser.c.printf("processing %d lines.%n", count);
                 }
-            });
-            bufferedWriter.flush();
-            argumentsParser.c.printf("processing %d lines.%n", count.get());
-            argumentsParser.c.printf("保存到： %s%n", argumentsParser.getOutputPath());
-        } catch (IOException e) {
-            e.printStackTrace();
+            }
         }
+        argumentsParser.c.printf("processing %d lines.%n", count);
     }
 
-    private void write(BufferedWriter bufferedWriter, List<String> keys, String words) {
-        try {
-            String text = String.format("%s\t%s%n", words, join(keys, " "));
-            bufferedWriter.write(text);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private String join(Collection<String> coll, String delimiter) {
-        StringBuilder b = new StringBuilder();
-        for (String s : coll) {
-            b.append(s).append(delimiter);
-        }
-        if (b.length() > 0) {
-            b.setLength(b.length() - delimiter.length());
-        }
-        return b.toString();
-    }
-
-    @Override
-    public void plug(CliContext plug) {
-        // descriptor = new DescriptorImpl();
-    }
-
-    @Override
-    public void unplug(CliContext plug) {
-        // nothing to do
-    }
 
     private Map<String, String> makeTable() {
         Map<String, String> s = new HashMap<>();
@@ -206,6 +189,7 @@ public class FullPyToSpCmd extends CliCommand {
         w.put("ia", "x");
         w.put("ao", "c");
         w.put("v", "v");
+        w.put("ü", "v");
         w.put("ui", "v");
         w.put("in", "b");
         w.put("iao", "n");
@@ -217,7 +201,10 @@ public class FullPyToSpCmd extends CliCommand {
             });
         });
 
-        m.put("ang", "ag");
+        for (String syllable : Arrays.asList("ai", "an", "ao", "ei", "en", "er", "ou")) {
+            m.put(syllable, syllable);
+        }
+        m.put("ang", "ah");
         m.put("eng", "eg");
         m.put("a", "aa");
         m.put("e", "ee");

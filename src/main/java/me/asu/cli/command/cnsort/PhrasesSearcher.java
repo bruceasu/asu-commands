@@ -1,13 +1,11 @@
 package me.asu.cli.command.cnsort;
 
 import java.util.HashMap;
-import lombok.Data;
 import me.asu.cli.command.util.ResourcesFiles;
 
-@Data
 public class PhrasesSearcher extends CommonSearcher {
 
-    public PhrasesSearcher() throws Exception {
+    public PhrasesSearcher() {
         super(ResourcesFiles.ordersPhrases());
     }
 

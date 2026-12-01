@@ -14,7 +14,7 @@
  */
 package me.asu.cli.command.line_filter;
 
-import java.io.BufferedWriter;
+import java.io.UncheckedIOException;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -26,7 +26,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import lombok.Data;
+import me.asu.cli.command.util.OutputFile;
 import me.asu.cli.command.util.ResourcesFiles;
 import me.asu.cli.command.util.StringUtils;
 import me.asu.tui.api.*;
@@ -40,13 +40,11 @@ public class LineFilterCmd extends CliCommand {
     private static final String NAMESPACE = "asu";
     private static final String CMD_NAME = "line-filter";
 
-    CliCmdLineParser parser = new CliCmdLineParser();
-
     public LineFilterCmd() {
         CliCmdLineOption opt1 = CliCmdLineOption.builder()
                 .shortName("c")
                 .hasArg(true)
-                .description("按照 n 行匹配，默认值是 0。")
+                .description("按照第 n 列匹配，默认值是 0。")
                 .build();
         CliCmdLineOption opt2 = CliCmdLineOption.builder()
                 .shortName("d")
@@ -113,10 +111,20 @@ public class LineFilterCmd extends CliCommand {
             return null;
         }
 
+        try {
+            filter(arguments, c);
+            return 0;
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            c.printf("%s%n", e.getMessage());
+            return 1;
+        }
+    }
+
+    private void filter(CliArguments arguments, CliConsole c) throws IOException {
         String delimiter = arguments.getParam("d");
         Charset encoding = getEncoding(arguments);
 
-        Path inputPath = getInputputPath(arguments);
+        Path inputPath = getInputPath(arguments);
         Path outputPathIn = Paths.get(inputPath.toString() + ".in");
         Path outputPathNotIn = Paths.get(inputPath.toString() + ".not-in");
         Set<String> baseSet = loadBaseSet(arguments);
@@ -126,7 +134,7 @@ public class LineFilterCmd extends CliCommand {
         c.printf("处理文件： %s%n", inputPath);
         c.printf("字符编码： %s%n", encoding);
         c.printf("行分隔符： %s%n", delimiter);
-        c.printf("行： %d%n", column);
+        c.printf("列： %d%n", column);
 
         c.printf("%n");
         c.flush();
@@ -134,7 +142,7 @@ public class LineFilterCmd extends CliCommand {
         List<String> in = new LinkedList<String>();
         List<String> notIn = new LinkedList<String>();
 
-        try (Stream<String> lines = Files.lines(inputPath, encoding);) {
+        try (Stream<String> lines = Files.lines(inputPath, encoding)) {
             lines.forEach(line -> {
                 String s = pickUpWord(line, column, delimiter);
                 if (baseSet.contains(s)) {
@@ -143,46 +151,16 @@ public class LineFilterCmd extends CliCommand {
                     notIn.add(line);
                 }
             });
-        } catch (IOException e) {
-            e.printStackTrace();
         }
+        OutputFile.replace(outputPathIn, temporary -> Files.write(temporary, in));
+        OutputFile.replace(outputPathNotIn, temporary -> Files.write(temporary, notIn));
         c.printf("过滤出%d个字词，清理了%d个字词。%n", in.size(), notIn.size());
         c.printf("保存过滤出字词文件到：%s%n", outputPathIn);
         c.printf("保存清理字词文件到：%s%n", outputPathNotIn);
-
-        try (BufferedWriter bufferedWriter = Files.newBufferedWriter(outputPathIn)) {
-            in.forEach(w -> write(bufferedWriter, w));
-            bufferedWriter.flush();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        try (BufferedWriter bufferedWriter = Files.newBufferedWriter(outputPathNotIn)) {
-            notIn.forEach(w -> write(bufferedWriter, w));
-            bufferedWriter.flush();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        return 0;
     }
 
     String pickUpWord(String w, int columnIndex, String splitter) {
-        if (StringUtils.isBlank(w)) {
-            return "";
-        }
-        if (StringUtils.isBlank(splitter)) {
-            return w;
-        }
-        splitter = splitter.trim();
-        w = w.trim();
-        String[] split = w.split(splitter);
-        if (columnIndex >= split.length) {
-            columnIndex = split.length - 1;
-        }
-        if (columnIndex < 0) {
-            columnIndex = 0;
-        }
-        return split[columnIndex];
+        return StringUtils.selectColumn(w, columnIndex, splitter);
     }
 
     private Set<String> loadBaseSet(CliArguments arguments) {
@@ -192,15 +170,6 @@ public class LineFilterCmd extends CliCommand {
         String baseFile = arguments.getParam("b");
         return new HashSet<>(
                 ResourcesFiles.readLinesInResources(baseFile, baseFileEncoding.name()));
-    }
-
-    private void write(BufferedWriter bufferedWriter, String w) {
-        try {
-            bufferedWriter.write(w);
-            bufferedWriter.write(System.getProperty("line.separator"));
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
     }
 
     private int getColumn(CliArguments arguments) {
@@ -231,26 +200,8 @@ public class LineFilterCmd extends CliCommand {
         return e;
     }
 
-    private Path getInputputPath(CliArguments arguments) {
+    private Path getInputPath(CliArguments arguments) {
         return Paths.get(arguments.getPositionals().get(0)).toAbsolutePath();
-    }
-
-    @Override
-    public void plug(CliContext plug) {
-        // descriptor = new DescriptorImpl();
-
-    }
-
-    @Override
-    public void unplug(CliContext plug) {
-        // nothing to do
-    }
-
-    @Data
-    private class Word {
-
-        String line;
-        int score;
     }
 
 }

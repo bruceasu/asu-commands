@@ -38,4 +38,16 @@ public class StringUtils {
     public static boolean isNotBlank(CharSequence cs) {
         return !isBlank(cs);
     }
+    public static String selectColumn(String line, int column, String delimiter) {
+        if (isBlank(line)) {
+            return "";
+        }
+        if (isEmpty(delimiter)) {
+            return line;
+        }
+        String text = isBlank(delimiter) ? line : line.trim();
+        String[] fields = text.split(delimiter, -1);
+        int index = Math.max(0, Math.min(column, fields.length - 1));
+        return fields[index];
+    }
 }

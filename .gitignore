@@ -1,3 +1,6 @@
 .idea
-target
+target/
 *.iml
+.vscode/
+*.class
+dependency-reduced-pom.xml

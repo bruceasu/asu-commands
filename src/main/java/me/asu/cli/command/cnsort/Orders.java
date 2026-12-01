@@ -20,7 +20,7 @@ public class Orders {
         return simplifiedChineseOrder.searchOrder(w);
     }
 
-    public static ChineseSearcher getSimplifiedChineseSearcher() {
+    public static synchronized ChineseSearcher getSimplifiedChineseSearcher() {
         if (simplifiedChineseSearcher == null) {
             simplifiedChineseSearcher = new SimplifiedChineseSearcher();
         }
@@ -35,7 +35,7 @@ public class Orders {
         return traditionalChineseOrder.searchOrder(w);
     }
 
-    public static ChineseSearcher getTraditionChineseSearcher() {
+    public static synchronized ChineseSearcher getTraditionChineseSearcher() {
         if (traditionalChineseSearcher == null) {
             traditionalChineseSearcher = new TraditionalChineseSearcher();
         }
@@ -45,11 +45,10 @@ public class Orders {
     // -------------------------------------------------
     public static int searchPhraseOrder(String w) {
         Objects.requireNonNull(w);
-        ChineseSearcher traditionalChineseOrder = getTraditionChineseSearcher();
-        return traditionalChineseOrder.searchOrder(w);
+        return getPhrasesSearcher().searchOrder(w);
     }
 
-    public static ChineseSearcher getPhrasesSearcher() {
+    public static synchronized ChineseSearcher getPhrasesSearcher() {
         if (phrasesSearcher == null) {
             phrasesSearcher = new PhrasesSearcher();
         }
